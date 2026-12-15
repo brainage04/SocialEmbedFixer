@@ -94,6 +94,7 @@ const installerCommands = [
               <a href={sourceHref}>this repository</a> into Vencord's{' '}
               <code>
                 src/userplugins/
+                <wbr />
                 <ProjectName name={plugin.vencordDirectory} />/
               </code>
               .
@@ -107,8 +108,13 @@ const installerCommands = [
                 <ProjectName name="vencordDesktop" />*
               </code>{' '}
               files from Vencord's <code>dist/</code> into Vesktop's Vencord folder (
-              <code>~/.config/vesktop/sessionData/vencordFiles</code> unless you set a custom Vencord location), restart
-              Vesktop and enable{' '}
+              <code>
+                ~/.config/vesktop/
+                <wbr />
+                <ProjectName name="sessionData" />/<wbr />
+                <ProjectName name="vencordFiles" />
+              </code>{' '}
+              unless you set a custom Vencord location), restart Vesktop and enable{' '}
               <strong>
                 <ProjectName name={manifest.name} />
               </strong>{' '}
