@@ -15,11 +15,8 @@ interface PlatformDefinition {
     label: string;
     /** Services offered in settings; the first one is the default. */
     services: readonly EmbedService[];
-    /** The platform's own hosts, whose links are always converted. */
     sourceHosts: readonly string[];
-    /** Other embed-fixing services, converted only when that setting is on. */
     serviceHosts: readonly string[];
-    /** Only links to these paths are converted; profile and other pages are left alone. */
     convertiblePath: RegExp;
     /**
      * Rewrites the start of a convertible path to the form every offered service accepts. It gets the
@@ -92,7 +89,6 @@ for (const platform of PLATFORM_IDS) {
 
 // A backtick ends a link, so a link in inline code keeps its closing backtick.
 const URL_PATTERN = /https?:\/\/[^\s<>{}`]+/gi;
-/** The scheme, the authority (user info, host and port) and the rest of a link as typed. */
 const LINK_PARTS = /^(https?:\/\/)([^/\\?#]*)(.*)$/is;
 const TRAILING_PUNCTUATION = /[),.!?;:'"\]}]+$/;
 const DOMAIN_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
@@ -107,7 +103,6 @@ export interface ConvertedText {
     conversions: LinkConversion[];
 }
 
-/** A bare hostname for a custom service, or null when it is invalid or is the platform's own site. */
 export function normalizeEmbedDomain(platform: Platform, value: string | undefined): string | null {
     if (!value) return null;
 

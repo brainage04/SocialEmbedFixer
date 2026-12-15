@@ -14,7 +14,6 @@ import {
     resolveEmbedDomain
 } from "./embedUrls";
 
-/** The settings both clients store under the same names. */
 export interface LinkSettingValues {
     convertAlreadySentMessages: boolean;
     convertOtherServiceDomains: boolean;
@@ -38,7 +37,6 @@ const KEYS: Record<Platform, { domain: "xDomain" | "instagramDomain"; custom: "x
     instagram: { domain: "instagramDomain", custom: "instagramCustomDomain" }
 };
 
-/** The services links are converted to; a custom domain that does not validate falls back to the default service. */
 export function linkSettings(values: LinkSettingValues): LinkSettings {
     const domains = {} as EmbedDomains;
     for (const platform of PLATFORM_IDS) {
@@ -52,7 +50,6 @@ export function convertLinks(content: string, settings: LinkSettings) {
     return convertUrls(content, settings.domains, settings.convertOtherServiceDomains);
 }
 
-/** False while a platform is set to Custom domain and the hostname typed so far is not a valid one. */
 function customDomainsValid(values: LinkSettingValues) {
     return PLATFORM_IDS.every(platform => {
         const keys = KEYS[platform];
@@ -66,16 +63,10 @@ function displayedLinkSettings(values: LinkSettingValues): DisplayedLinkSettings
 
 export interface DisplayedSettings {
     current(): DisplayedLinkSettings;
-    /** Call on every settings change. */
     changed(): void;
     stop(): void;
 }
 
-/**
- * The settings used for links in messages already in the chat. Every change asks Discord for new embeds,
- * so a change is only taken over once the settings have stayed the same for `delayMs`, only when every
- * custom domain is a valid hostname (never while one is half typed), and only when it changes the result.
- */
 export function createDisplayedSettings(read: () => LinkSettingValues, apply: () => void, delayMs = 1000): DisplayedSettings {
     let current = displayedLinkSettings(read());
     let currentKey = JSON.stringify(current);

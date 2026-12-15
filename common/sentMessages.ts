@@ -6,14 +6,12 @@
 
 import { type ConvertedText, isSameLink } from "./embedUrls";
 
-/** An embed as Discord's API or its message store holds it; only `url` is read here. */
 export type Embed = { url?: string; } & Record<string, unknown>;
 
 export interface UnfurlRestClient {
     post(request: { url: string; body: { urls: string[]; }; }): Promise<{ body?: { embeds?: Embed[]; }; }>;
 }
 
-/** What a lookup gives: Discord's embeds for the link, null when there is none (or Discord kept refusing), or cancelled. */
 export type EmbedLookup = Embed[] | null | typeof CANCELLED;
 export const CANCELLED = "cancelled";
 
@@ -50,7 +48,6 @@ export const EMBED_LOOKUP_LIMITS = {
     retryBaseMs: 2000
 };
 
-/** The milliseconds Discord asks to wait after a 429, or null for any other failure. */
 function rateLimitWait(error: unknown) {
     const response = error as { status?: number; body?: { retry_after?: number; }; } | undefined;
     if (response?.status !== 429) return null;
@@ -60,11 +57,6 @@ function rateLimitWait(error: unknown) {
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-/**
- * Asks Discord for the embeds of links, one request at a time with a pause of several seconds between
- * them, like a person opening links one after another. Results are cached (including "no embed"), and a
- * link Discord keeps rate limiting is given up after a few retries instead of being asked for forever.
- */
 export function createEmbedLoader(client: UnfurlRestClient, options: EmbedLoaderOptions = {}): EmbedLoader {
     const {
         cacheSize = EMBED_LOOKUP_LIMITS.cacheSize,
@@ -172,7 +164,6 @@ export interface SentMessageConverterOptions {
     loader: EmbedLoader;
     convert(content: string): ConvertedText;
     enabled(): boolean;
-    /** Only the most recent links that would be converted in the open channel are looked up and converted. */
     maxLinks?: number;
 }
 
@@ -189,15 +180,8 @@ interface ConvertedMessage {
 
 const SUPPRESS_EMBEDS = 1 << 2;
 
-/**
- * Shows links in messages already in the selected channel with the selected services, together with
- * the embeds Discord makes for the converted links. Only the local copy changes; nothing is sent.
- * Only the most recent `maxLinks` links in the open channel are converted, and switching channel drops
- * the lookups the old channel was still waiting for.
- */
 export function createSentMessageConverter({ chat, loader, convert, enabled, maxLinks = MAX_LINKS_PER_CHANNEL }: SentMessageConverterOptions) {
     const converted = new Map<string, ConvertedMessage>();
-    /** Messages waiting for embeds, with the number of links each one converts. */
     const loading = new Map<string, number>();
     let active = false;
     let viewedChannelId: string | undefined;
@@ -217,7 +201,6 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
             // Keep the original link and embeds whenever a converted link gets no embed, its lookup
             // failed or it was cancelled; a cancelled one is looked up again when its channel is opened.
             if (loaded.some(embeds => !Array.isArray(embeds))) return;
-            // The message or the settings changed while loading; the next refresh handles it.
             const current = chat.message(channelId, message.id);
             if (current?.content !== message.content || current.embeds !== message.embeds) return;
             if (convert(originalContent).content !== result.content) return;
@@ -250,7 +233,6 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
         converted.clear();
         for (const [messageId, entry] of entries) {
             const current = chat.message(entry.channelId, messageId);
-            // Leave messages alone that were edited since, so an edit is never undone.
             if (current?.content !== entry.content) continue;
             chat.setFields(entry.channelId, messageId, current.embeds === entry.embeds
                 ? { content: entry.originalContent, embeds: entry.originalEmbeds }
@@ -273,7 +255,6 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
         }
         if (!channelId) return;
 
-        // Newest first, so the budget goes to the links the user is looking at.
         const messages = chat.channelMessages(channelId);
         let links = 0;
         for (let index = messages.length - 1; index >= 0 && links < maxLinks; index--) {
@@ -318,7 +299,6 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
             restore();
         },
         refresh,
-        /** Puts back every original message, then converts again with the current settings. */
         reapply() {
             restore();
             refresh();

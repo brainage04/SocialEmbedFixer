@@ -14,7 +14,6 @@ export interface MessageRestClient {
     patch(request: MessageRequest, ...args: unknown[]): unknown;
 }
 
-/** Convert the actual wire payload, not a composer object or locally displayed message. */
 export function patchMessageRequests(client: MessageRestClient, convert: (content: string) => string): () => void {
     let active = true;
     const unpatches = (["post", "patch"] as const).map(method => {
