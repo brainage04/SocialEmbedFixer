@@ -140,8 +140,10 @@ function openMarkers(text: string) {
         const before = text[index - 1] ?? " ";
         const after = text[index + marker.length] ?? "";
         const opened = open.lastIndexOf(marker);
-        if (opened !== -1 && /\S/.test(before)) open.splice(opened, 1);
-        else if (!/[a-z0-9]/i.test(before) && !/\s/.test(after)) open.push(marker);
+        const italic = marker === "*" || marker === "_";
+        // Discord lets spaces touch the inside of every marker except the italic ones.
+        if (opened !== -1 && (!italic || /\S/.test(before))) open.splice(opened, 1);
+        else if (!italic || (!/\s/.test(after) && !(marker === "_" && /[a-z0-9]/i.test(before)))) open.push(marker);
     }
     return open;
 }
@@ -165,8 +167,15 @@ export function convertUrls(
 ): ConvertedText {
     const conversions: LinkConversion[] = [];
 
+    // The message so far with each link cut down to one letter: markers inside a link format nothing.
+    let textBefore = "";
+    let scanned = 0;
+
     const converted = content.replace(URL_PATTERN, (rawMatch: string, offset: number) => {
-        const end = linkEnd(rawMatch, openMarkers(content.slice(0, offset)));
+        textBefore += content.slice(scanned, offset);
+        const end = linkEnd(rawMatch, openMarkers(textBefore));
+        textBefore += "x";
+        scanned = offset + end;
         const source = rawMatch.slice(0, end);
         const trailing = rawMatch.slice(end);
 

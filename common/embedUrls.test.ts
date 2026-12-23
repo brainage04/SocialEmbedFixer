@@ -234,6 +234,8 @@ test("a link wrapped in Discord markdown ends before the closing markers", () =>
         ["||https://instagram.com/p/A_1_||", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"],
         ["_https://instagram.com/p/A_1__", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"],
         ["||See https://x.com/a/status/1||", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["|| See https://x.com/a/status/1||", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["**https://example.com/a** https://x.com/a/status/1?s=a**", "https://x.com/a/status/1?s=a**", "https://fixvx.com/a/status/1?s=a**"],
         ["**look at this: https://x.com/a/status/1**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
         ["*done* https://x.com/a/status/1?ref=a*", "https://x.com/a/status/1?ref=a*", "https://fixvx.com/a/status/1?ref=a*"],
         ["snake_case https://instagram.com/p/A_1_", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"]
@@ -251,4 +253,6 @@ test("keeps underscores and markers that are part of the link when the link is n
         { from: "https://instagram.com/p/A_1_", to: "https://vxinstagram.com/p/A_1_" },
         { from: "https://x.com/a/status/1?ref=a_", to: "https://fixvx.com/a/status/1?ref=a_" }
     ]);
+    const afterLink = "https://x.com/_user/status/1 https://instagram.com/p/A_1_";
+    assert.equal(convertUrls(afterLink, domains).conversions[1].from, "https://instagram.com/p/A_1_");
 });
