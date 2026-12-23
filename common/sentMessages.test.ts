@@ -123,6 +123,31 @@ test("shows a converted link with Discord's embed for it and keeps unrelated emb
     assert.deepEqual(store().get("10"), original);
 });
 
+test("a spoilered link is looked up without the spoiler markers and replaces its original embed", async t => {
+    const advance = useFakeTimers(t);
+    const original: ChatMessage = {
+        id: "10",
+        content: "||https://x.com/a/status/1||",
+        embeds: [{ url: "https://x.com/a/status/1", title: "plain" }]
+    };
+    const { chat, store } = chatStore({ 1: [original] });
+    const fake = unfurler();
+    const converter = createSentMessageConverter({
+        chat, loader: createEmbedLoader(fake.client, loaderOptions), convert, enabled: () => true
+    });
+
+    converter.start();
+    await advance(0);
+
+    assert.deepEqual(fake.urls(), ["https://fixupx.com/a/status/1"]);
+    assert.deepEqual(store().get("10"), {
+        id: "10",
+        content: "||https://fixupx.com/a/status/1||",
+        embeds: [{ url: "https://fixupx.com/a/status/1", title: "fixed", stored: true }]
+    });
+    converter.stop();
+});
+
 test("leaves a message unchanged when Discord makes no embed for a converted link", async t => {
     const advance = useFakeTimers(t);
     const original: ChatMessage = { id: "10", content: "https://instagram.com/p/A1/", embeds: [] };

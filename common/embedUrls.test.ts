@@ -163,3 +163,86 @@ test("matches links to the same post across hosts of one platform", () => {
     assert.ok(!isSameLink("https://x.com/p/A1", "https://instagram.com/p/A1"));
     assert.ok(!isSameLink("https://youtube.com/watch", "https://youtube.com/watch"));
 });
+
+test("rewrites mobile and uppercase hosts and keeps the scheme, query and fragment as typed", () => {
+    const cases: [string, string][] = [
+        ["https://mobile.x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["https://mobile.twitter.com/a/status/1?s=20", "https://fixvx.com/a/status/1?s=20"],
+        ["https://m.instagram.com/p/A1/?igsh=x", "https://vxinstagram.com/p/A1/?igsh=x"],
+        ["https://X.COM/a/status/1", "https://fixvx.com/a/status/1"],
+        ["HTTPS://Twitter.Com/a/status/1", "HTTPS://fixvx.com/a/status/1"],
+        ["https://Mobile.X.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["https://WWW.INSTAGRAM.COM/p/A1/", "https://vxinstagram.com/p/A1/"],
+        ["https://x.com/a/status/1?s=20&t=abc#m", "https://fixvx.com/a/status/1?s=20&t=abc#m"],
+        ["https://x.com/a/status/1?s=20.", "https://fixvx.com/a/status/1?s=20."],
+        ["\"https://x.com/a/status/1\"!", "\"https://fixvx.com/a/status/1\"!"],
+        ["[post](https://x.com/a/status/1).", "[post](https://fixvx.com/a/status/1)."]
+    ];
+    for (const [input, expected] of cases) assert.equal(convertUrls(input, domains).content, expected, input);
+});
+
+test("rewrites every link in a message, including repeats on separate lines", () => {
+    const result = convertUrls(
+        "https://x.com/a/status/1 https://x.com/b/status/2\nhttps://instagram.com/p/C3 https://x.com/a/status/1",
+        domains
+    );
+    assert.equal(
+        result.content,
+        "https://fixvx.com/a/status/1 https://fixvx.com/b/status/2\nhttps://vxinstagram.com/p/C3 https://fixvx.com/a/status/1"
+    );
+    assert.deepEqual(result.conversions.map(({ to }) => to), [
+        "https://fixvx.com/a/status/1",
+        "https://fixvx.com/b/status/2",
+        "https://vxinstagram.com/p/C3",
+        "https://fixvx.com/a/status/1"
+    ]);
+});
+
+test("leaves links on the selected service unchanged, whatever their case", () => {
+    const input = "https://FIXVX.COM/a/status/1 https://VXInstagram.com/p/A1";
+    assert.deepEqual(convertUrls(input, domains, true), { content: input, conversions: [] });
+});
+
+test("leaves lookalike hosts and links whose real host is not X or Instagram unchanged", () => {
+    const input = [
+        "https://notx.com/a/status/1",
+        "https://x.com.evil.example/a/status/1",
+        "https://twitter.com.evil.example/a/status/1",
+        "https://sub.x.com/a/status/1",
+        "https://x.co/a/status/1",
+        "https://notinstagram.com/p/A1",
+        "https://instagram.com.evil.example/p/A1",
+        "https://x.com@evil.example/a/status/1",
+        "https://x.com:pass@evil.example/a/status/1",
+        "https://x.com\\@evil.example/a/status/1",
+        "https://evil.example\\@x.com/a/status/1",
+        "https://evil.example?x.com/a/status/1",
+        "https://evil.example#@x.com/a/status/1",
+        "https://notfixvx.com/a/status/1"
+    ].join(" ");
+    assert.deepEqual(convertUrls(input, domains, true), { content: input, conversions: [] });
+});
+
+test("a link wrapped in Discord markdown ends before the closing markers", () => {
+    const cases: [string, string, string][] = [
+        ["||https://x.com/a/status/1||", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["**https://x.com/a/status/1**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["~~https://x.com/a/status/1~~", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["__https://instagram.com/p/A_1__", "https://instagram.com/p/A_1", "https://vxinstagram.com/p/A_1"],
+        ["*https://x.com/a/status/1?s=20*", "https://x.com/a/status/1?s=20", "https://fixvx.com/a/status/1?s=20"],
+        ["**||https://x.com/a/status/1.||**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"]
+    ];
+    for (const [input, from, to] of cases) {
+        const result = convertUrls(input, domains);
+        assert.equal(result.content, input.replace(from, to), input);
+        assert.deepEqual(result.conversions, [{ from, to }], input);
+    }
+});
+
+test("keeps underscores and markers that are part of the link when the link is not wrapped", () => {
+    const input = "https://instagram.com/p/A_1_ https://x.com/a/status/1?ref=a_";
+    assert.deepEqual(convertUrls(input, domains).conversions, [
+        { from: "https://instagram.com/p/A_1_", to: "https://vxinstagram.com/p/A_1_" },
+        { from: "https://x.com/a/status/1?ref=a_", to: "https://fixvx.com/a/status/1?ref=a_" }
+    ]);
+});

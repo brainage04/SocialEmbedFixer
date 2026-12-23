@@ -95,6 +95,9 @@ const URL_PATTERN = /https?:\/\/[^\s<>{}`]+/gi;
 /** The scheme, the authority (user info, host and port) and the rest of a link as typed. */
 const LINK_PARTS = /^(https?:\/\/)([^/\\?#]*)(.*)$/is;
 const TRAILING_PUNCTUATION = /[),.!?;:'"\]}]+$/;
+/** A link right after a spoiler, bold, italics, underline or strikethrough marker ends before the closing one. */
+const MARKDOWN_MARKER = /[*_~|]/;
+const TRAILING_MARKDOWN = /[),.!?;:'"\]}*_~|]+$/;
 const DOMAIN_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 export interface LinkConversion {
@@ -139,8 +142,9 @@ export function convertUrls(
 ): ConvertedText {
     const conversions: LinkConversion[] = [];
 
-    const converted = content.replace(URL_PATTERN, rawMatch => {
-        const trailing = rawMatch.match(TRAILING_PUNCTUATION)?.[0] ?? "";
+    const converted = content.replace(URL_PATTERN, (rawMatch: string, offset: number) => {
+        const wrapped = MARKDOWN_MARKER.test(content[offset - 1] ?? "");
+        const trailing = rawMatch.match(wrapped ? TRAILING_MARKDOWN : TRAILING_PUNCTUATION)?.[0] ?? "";
         const source = trailing ? rawMatch.slice(0, -trailing.length) : rawMatch;
 
         try {
