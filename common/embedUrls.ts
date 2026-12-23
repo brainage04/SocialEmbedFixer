@@ -95,9 +95,7 @@ const URL_PATTERN = /https?:\/\/[^\s<>{}`]+/gi;
 /** The scheme, the authority (user info, host and port) and the rest of a link as typed. */
 const LINK_PARTS = /^(https?:\/\/)([^/\\?#]*)(.*)$/is;
 const TRAILING_PUNCTUATION = /[),.!?;:'"\]}]+$/;
-/** A link right after a spoiler, bold, italics, underline or strikethrough marker ends before the closing one. */
-const MARKDOWN_MARKER = /[*_~|]/;
-const TRAILING_MARKDOWN = /[),.!?;:'"\]}*_~|]+$/;
+const MARKDOWN_MARKERS = /\|\||\*\*|__|~~|\*|_/g;
 const DOMAIN_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 export interface LinkConversion {
@@ -135,6 +133,31 @@ export function resolveEmbedDomain(platform: Platform, selected: string | undefi
     return normalizeEmbedDomain(platform, domain) ?? defaultEmbedDomain(platform);
 }
 
+/** The Discord formatting markers still open at the end of `text`, the innermost last. */
+function openMarkers(text: string) {
+    const open: string[] = [];
+    for (const { 0: marker, index } of text.matchAll(MARKDOWN_MARKERS)) {
+        const before = text[index - 1] ?? " ";
+        const after = text[index + marker.length] ?? "";
+        const opened = open.lastIndexOf(marker);
+        if (opened !== -1 && /\S/.test(before)) open.splice(opened, 1);
+        else if (!/[a-z0-9]/i.test(before) && !/\s/.test(after)) open.push(marker);
+    }
+    return open;
+}
+
+/** Where a link ends: before closing punctuation and before the markers that close formatting opened ahead of it. */
+function linkEnd(rawMatch: string, open: string[]) {
+    let link = rawMatch;
+    for (;;) {
+        link = link.replace(TRAILING_PUNCTUATION, "");
+        const closing = open.filter(marker => link.endsWith(marker)).pop();
+        if (!closing) return link.length;
+        link = link.slice(0, -closing.length);
+        open.splice(open.lastIndexOf(closing), 1);
+    }
+}
+
 export function convertUrls(
     content: string,
     domains: EmbedDomains,
@@ -143,9 +166,9 @@ export function convertUrls(
     const conversions: LinkConversion[] = [];
 
     const converted = content.replace(URL_PATTERN, (rawMatch: string, offset: number) => {
-        const wrapped = MARKDOWN_MARKER.test(content[offset - 1] ?? "");
-        const trailing = rawMatch.match(wrapped ? TRAILING_MARKDOWN : TRAILING_PUNCTUATION)?.[0] ?? "";
-        const source = trailing ? rawMatch.slice(0, -trailing.length) : rawMatch;
+        const end = linkEnd(rawMatch, openMarkers(content.slice(0, offset)));
+        const source = rawMatch.slice(0, end);
+        const trailing = rawMatch.slice(end);
 
         try {
             const url = new URL(source);

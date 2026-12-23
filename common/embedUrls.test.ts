@@ -230,7 +230,13 @@ test("a link wrapped in Discord markdown ends before the closing markers", () =>
         ["~~https://x.com/a/status/1~~", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
         ["__https://instagram.com/p/A_1__", "https://instagram.com/p/A_1", "https://vxinstagram.com/p/A_1"],
         ["*https://x.com/a/status/1?s=20*", "https://x.com/a/status/1?s=20", "https://fixvx.com/a/status/1?s=20"],
-        ["**||https://x.com/a/status/1.||**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"]
+        ["**||https://x.com/a/status/1.||**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["||https://instagram.com/p/A_1_||", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"],
+        ["_https://instagram.com/p/A_1__", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"],
+        ["||See https://x.com/a/status/1||", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["**look at this: https://x.com/a/status/1**", "https://x.com/a/status/1", "https://fixvx.com/a/status/1"],
+        ["*done* https://x.com/a/status/1?ref=a*", "https://x.com/a/status/1?ref=a*", "https://fixvx.com/a/status/1?ref=a*"],
+        ["snake_case https://instagram.com/p/A_1_", "https://instagram.com/p/A_1_", "https://vxinstagram.com/p/A_1_"]
     ];
     for (const [input, from, to] of cases) {
         const result = convertUrls(input, domains);
