@@ -217,10 +217,17 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
             // Keep the original link and embeds whenever a converted link gets no embed, its lookup
             // failed or it was cancelled; a cancelled one is looked up again when its channel is opened.
             if (loaded.some(embeds => !Array.isArray(embeds))) return;
-            // The message or the settings changed while loading; the next refresh handles it.
             const current = chat.message(channelId, message.id);
-            if (current?.content !== message.content || current.embeds !== message.embeds) return;
-            if (convert(originalContent).content !== result.content) return;
+            if (current?.content !== message.content || current.embeds !== message.embeds) {
+                // The message changed while loading; look at what is there now.
+                refresh();
+                return;
+            }
+            if (convert(originalContent).content !== result.content) {
+                // The settings changed while loading; convert again with the current settings.
+                refresh();
+                return;
+            }
 
             const keptEmbeds = message.embeds.filter(embed =>
                 !embed.url || !result.conversions.some(({ from }) => isSameLink(embed.url!, from))
@@ -245,17 +252,19 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
         });
     }
 
+    function restoreMessage(channelId: string, messageId: string, entry: ConvertedMessage) {
+        const current = chat.message(channelId, messageId);
+        // Leave messages alone that were edited since, so an edit is never undone.
+        if (current?.content !== entry.content) return;
+        chat.setFields(channelId, messageId, current.embeds === entry.embeds
+            ? { content: entry.originalContent, embeds: entry.originalEmbeds }
+            : { content: entry.originalContent });
+    }
+
     function restore() {
         const entries = [...converted];
         converted.clear();
-        for (const [messageId, entry] of entries) {
-            const current = chat.message(entry.channelId, messageId);
-            // Leave messages alone that were edited since, so an edit is never undone.
-            if (current?.content !== entry.content) continue;
-            chat.setFields(entry.channelId, messageId, current.embeds === entry.embeds
-                ? { content: entry.originalContent, embeds: entry.originalEmbeds }
-                : { content: entry.originalContent });
-        }
+        for (const [messageId, entry] of entries) restoreMessage(entry.channelId, messageId, entry);
     }
 
     function refresh() {
@@ -287,18 +296,33 @@ export function createSentMessageConverter({ chat, loader, convert, enabled, max
             }
 
             const entry = converted.get(message.id);
-            if (entry) {
-                if (message.content === entry.content && message.embeds === entry.embeds) {
+            if (entry && message.content === entry.content) {
+                // Suppressing the embeds later leaves the message as it was originally.
+                if ((message.flags ?? 0) & SUPPRESS_EMBEDS) {
+                    converted.delete(message.id);
+                    restoreMessage(channelId, message.id, entry);
+                    continue;
+                }
+                if (message.embeds === entry.embeds) {
                     links += entry.links;
                     continue;
                 }
+                // Keep the entry while the converted content is still shown, so disabling can restore it
+                // even if looking up the changed embeds is cancelled or fails.
+            } else if (entry) {
                 converted.delete(message.id);
             }
 
             // Discord replaced only the embeds, e.g. when it finished unfurling the original link.
             const originalContent = entry && message.content === entry.content ? entry.originalContent : message.content;
             const result = conversionOf(message, originalContent);
-            if (!result) continue;
+            if (!result) {
+                if (entry && message.content === entry.content) {
+                    converted.delete(message.id);
+                    restoreMessage(channelId, message.id, entry);
+                }
+                continue;
+            }
             links += result.conversions.length;
             if (links > maxLinks) break;
             convertMessage(channelId, message, originalContent, result);

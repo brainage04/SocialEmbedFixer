@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { ReactNative as RN } from "@vendetta/metro/common";
+import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { useProxy } from "@vendetta/storage";
 import { Forms } from "@vendetta/ui/components";
 

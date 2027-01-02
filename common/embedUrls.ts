@@ -60,7 +60,8 @@ export const PLATFORMS: Record<Platform, PlatformDefinition> = {
         ],
         // VXInstagram 404s on profile pages, and VXInstagram and OGInstagram 404 on /share/ links,
         // which carry a redirect token instead of a post ID, so both stay on instagram.com.
-        convertiblePath: /^\/(?!share\/)(?:[\w.]+\/)?(?:p|reels?|tv)\/[\w-]+/,
+        // /reels/audio/<id>/ is an audio page rather than a post, so it stays alone too.
+        convertiblePath: /^\/(?!share\/)(?:[\w.]+\/)?(?:p|reels?|tv)\/(?!audio(?:\/|$))[\w-]+/,
         // OGInstagram 404s on /tv/; the same ID works as /p/ on every offered service.
         canonicalPath: path => path.replace(/^(\/(?:[\w.]+\/)?)tv\//, "$1p/")
     }
@@ -188,14 +189,16 @@ export function convertUrls(
 
             const domain = normalizeEmbedDomain(match.platform, domains[match.platform])
                 ?? defaultEmbedDomain(match.platform);
-            if (url.hostname.toLowerCase() === domain) return rawMatch;
 
             // Swap only the host, dropping any port, and keep the rest exactly as typed: re-serialising
             // the URL would percent-encode characters such as `です` or an emoji right after the link.
+            // A canonical path still changes when the link already uses the selected host, e.g. an
+            // Instagram /tv/ link on OGInstagram must become /p/ because OGInstagram 404s on /tv/.
             const parts = LINK_PARTS.exec(source);
             if (!parts) return rawMatch;
             const [, scheme, , typedRest] = parts;
             const rest = platform.canonicalPath ? platform.canonicalPath(typedRest) : typedRest;
+            if (url.hostname.toLowerCase() === domain && rest === typedRest) return rawMatch;
             const replacement = `${scheme}${domain}${rest}`;
             conversions.push({ from: source, to: replacement });
             return replacement + trailing;

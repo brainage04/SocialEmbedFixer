@@ -98,14 +98,28 @@ test("rewrites Instagram post, reel and TV links on every Instagram host to the 
     ].join(" "));
 });
 
-test("leaves Instagram profile, share and other non-post pages unchanged", () => {
+test("leaves Instagram profile, share, audio and other non-post pages unchanged", () => {
     const input = [
         "https://www.instagram.com/nasa/",
         "https://www.instagram.com/explore/tags/space/",
         "https://www.instagram.com/share/reel/BAabc123/",
+        "https://www.instagram.com/reels/audio/2635088072802165/",
+        "https://www.instagram.com/nasa/reels/audio/2635088072802165",
         "https://www.instagram.com/"
     ].join(" ");
     assert.deepEqual(convertUrls(input, domains), { content: input, conversions: [] });
+});
+
+test("normalizes Instagram /tv/ links even when they already use the selected service", () => {
+    const result = convertUrls(
+        "https://oginstagram.com/tv/A1/ https://OGINSTAGRAM.com/p/B2/",
+        { x: "fixupx.com", instagram: "oginstagram.com" },
+        true
+    );
+    assert.equal(result.content, "https://oginstagram.com/p/A1/ https://OGINSTAGRAM.com/p/B2/");
+    assert.deepEqual(result.conversions, [
+        { from: "https://oginstagram.com/tv/A1/", to: "https://oginstagram.com/p/A1/" }
+    ]);
 });
 
 test("converts each platform to its own service in one message", () => {
