@@ -179,6 +179,26 @@ test("skips messages whose embeds are suppressed", async t => {
     assert.deepEqual(fake.urls(), []);
 });
 
+test("restores a converted message when its embeds are suppressed later", async t => {
+    const advance = useFakeTimers(t);
+    const original = xMessage("10", "1");
+    const { chat, store } = chatStore({ 1: [original] });
+    const converter = createSentMessageConverter({
+        chat, loader: createEmbedLoader(unfurler().client, loaderOptions), convert, enabled: () => true
+    });
+
+    converter.start();
+    await advance(0);
+    assert.equal(store().get("10")!.content, "https://fixupx.com/a/status/1");
+
+    store().set("10", { ...store().get("10")!, flags: 1 << 2 });
+    converter.refresh();
+
+    assert.equal(store().get("10")!.content, original.content);
+    assert.deepEqual(store().get("10")!.embeds, original.embeds);
+    converter.stop();
+});
+
 test("disabling restores originals but never undoes a later edit", async t => {
     const advance = useFakeTimers(t);
     let enabled = true;
@@ -214,6 +234,75 @@ test("converts again from the cache when Discord replaces the embeds of a conver
 
     assert.deepEqual(store().get("10")!.embeds, [{ url: "https://fixupx.com/a/status/1", title: "fixed", stored: true }]);
     assert.deepEqual(fake.urls(), ["https://fixupx.com/a/status/1"]);
+});
+
+test("an edit while a link is loading is converted once the old lookup finishes", async t => {
+    const advance = useFakeTimers(t);
+    const { chat, store } = chatStore({ 1: [xMessage("10", "1")] });
+    const fake = unfurler((url, call) => call === 1
+        ? new Promise(resolve => setTimeout(() => resolve({ body: { embeds: [{ url, title: "fixed" }] } }), 100))
+        : { body: { embeds: [{ url, title: "fixed" }] } });
+    const converter = createSentMessageConverter({
+        chat, loader: createEmbedLoader(fake.client, loaderOptions), convert, enabled: () => true
+    });
+
+    converter.start();
+    await advance(50);
+    store().set("10", { id: "10", content: "https://x.com/a/status/2", embeds: [] });
+    converter.refresh();
+    await advance(2000);
+
+    assert.equal(store().get("10")!.content, "https://fixupx.com/a/status/2");
+    assert.deepEqual(fake.urls(), ["https://fixupx.com/a/status/1", "https://fixupx.com/a/status/2"]);
+    converter.stop();
+});
+
+test("a service change while a link is loading is applied once the old lookup finishes", async t => {
+    const advance = useFakeTimers(t);
+    let domain = "fixupx.com";
+    const convertWithDomain = (content: string) =>
+        convertUrls(content, { x: domain, instagram: "vxinstagram.com" }, true);
+    const { chat, store } = chatStore({ 1: [xMessage("10", "1")] });
+    const fake = unfurler((url, call) => call === 1
+        ? new Promise(resolve => setTimeout(() => resolve({ body: { embeds: [{ url, title: "fixed" }] } }), 100))
+        : { body: { embeds: [{ url, title: "fixed" }] } });
+    const converter = createSentMessageConverter({
+        chat, loader: createEmbedLoader(fake.client, loaderOptions), convert: convertWithDomain, enabled: () => true
+    });
+
+    converter.start();
+    await advance(50);
+    domain = "fixvx.com";
+    converter.reapply();
+    await advance(2000);
+
+    assert.equal(store().get("10")!.content, "https://fixvx.com/a/status/1");
+    assert.deepEqual(fake.urls(), ["https://fixupx.com/a/status/1", "https://fixvx.com/a/status/1"]);
+    converter.stop();
+});
+
+test("disabling while changed embeds are looked up again still restores the original content", async t => {
+    const advance = useFakeTimers(t);
+    let enabled = true;
+    const original = xMessage("10", "1");
+    const { chat, store } = chatStore({ 1: [original] });
+    const converter = createSentMessageConverter({
+        chat, loader: createEmbedLoader(unfurler().client, loaderOptions), convert, enabled: () => enabled
+    });
+
+    converter.start();
+    await advance(0);
+    assert.equal(store().get("10")!.content, "https://fixupx.com/a/status/1");
+
+    // A late gateway update brings the original embed back while the content is still converted.
+    store().set("10", { ...store().get("10")!, embeds: [{ url: "https://x.com/a/status/1", title: "plain" }] });
+    converter.refresh();
+    enabled = false;
+    converter.refresh();
+    await advance(0);
+
+    assert.equal(store().get("10")!.content, original.content);
+    converter.stop();
 });
 
 test("a reapply does not ask again for links already looked up", async t => {
